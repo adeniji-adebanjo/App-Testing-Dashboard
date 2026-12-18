@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthHeaders } from "@/lib/auth";
-import type { RunRequest, LayerDef } from "@/lib/automation";
+import type { RunRequest, LayerDef, BuildInventory } from "@/lib/automation";
 import type { EnvironmentType } from "@/types/test-case";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,13 +19,18 @@ import {
   CheckCircle2,
   XCircle,
   Server,
+  RefreshCw,
 } from "lucide-react";
 
 interface RunsResponse {
   configured: boolean;
   suite?: { id: string; label: string; layers: LayerDef[] };
   requests: RunRequest[];
+  builds?: BuildInventory | null;
 }
+
+// Requests with this layer list the runner's APKs; they aren't test runs.
+const BUILDS_LAYER = "builds";
 
 const ENV_LABEL: Record<EnvironmentType, string> = {
   dev: "Development",
@@ -118,6 +123,7 @@ export default function AutomationRunPanel({
   const [envChoice, setEnvironment] = useState<EnvironmentType>("dev");
   const [moduleChoice, setModule] = useState("");
   const [grep, setGrep] = useState("");
+  const [buildChoice, setBuild] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,6 +134,11 @@ export default function AutomationRunPanel({
       ? layer.environments[0]
       : envChoice;
   const moduleValue = layer?.modules ? moduleChoice : "";
+  const builds = data?.builds?.builds ?? [];
+  // A build that has since left the runner's list falls back to the default.
+  const buildValue =
+    layer?.usesBuilds && builds.some((b) => b.file === buildChoice) ? buildChoice : "";
+  const defaultBuild = builds.find((b) => b.isDefault);
 
   // When a run finishes, refresh the Test Runs list so its results appear.
   const finished = useRef<Set<string> | null>(null);
@@ -144,6 +155,11 @@ export default function AutomationRunPanel({
 
   if (isLoading || !data?.configured || !layer) return null;
 
+  const runs = data.requests.filter((r) => r.layer !== BUILDS_LAYER);
+  const lastBuildsCheck = data.requests.find((r) => r.layer === BUILDS_LAYER);
+  const checkingBuilds =
+    lastBuildsCheck?.status === "queued" || lastBuildsCheck?.status === "running";
+
   const activeClash = data.requests.some(
     (r) =>
       (r.status === "queued" || r.status === "running") &&
@@ -151,7 +167,7 @@ export default function AutomationRunPanel({
       r.environment === environment,
   );
 
-  async function startRun() {
+  async function post(payload: Record<string, unknown>): Promise<boolean> {
     setSubmitting(true);
     setError(null);
     try {
@@ -161,25 +177,34 @@ export default function AutomationRunPanel({
           "Content-Type": "application/json",
           ...(await getAuthHeaders()),
         },
-        body: JSON.stringify({
-          layer: layer.id,
-          environment,
-          module: moduleValue || undefined,
-          grep: grep.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
-      setGrep("");
       await queryClient.invalidateQueries({
         queryKey: ["automationRuns", projectId],
       });
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start the run.");
+      return false;
     } finally {
       setSubmitting(false);
     }
   }
+
+  async function startRun() {
+    const ok = await post({
+      layer: layer.id,
+      environment,
+      module: moduleValue || undefined,
+      grep: grep.trim() || undefined,
+      build: buildValue || undefined,
+    });
+    if (ok) setGrep("");
+  }
+
+  const checkBuilds = () => post({ layer: BUILDS_LAYER });
 
   const layerLabel = (id: string) =>
     layers.find((l) => l.id === id)?.label ?? id;
@@ -291,6 +316,48 @@ export default function AutomationRunPanel({
               Run
             </Button>
 
+            {layer.usesBuilds && (
+              <div className="grid gap-2 md:col-span-4 md:grid-cols-[1fr_auto] md:items-end">
+                <div className="space-y-1.5">
+                  <Label htmlFor="run-build">App build</Label>
+                  <select
+                    id="run-build"
+                    className={cn(selectClass, "data text-xs")}
+                    value={buildValue}
+                    onChange={(e) => setBuild(e.target.value)}
+                  >
+                    <option value="">
+                      {defaultBuild
+                        ? `Default from .env: ${defaultBuild.file} · ${defaultBuild.label}`
+                        : "Default: the APK ANDROID_APP_PATH names in .env"}
+                    </option>
+                    {builds.map((b) => (
+                      <option key={b.file} value={b.file}>
+                        {b.file} · {b.label} · {formatWhen(b.modified)} · {b.sizeMb} MB
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={checkBuilds}
+                  disabled={submitting || checkingBuilds}
+                  className="gap-2"
+                >
+                  <RefreshCw className={cn("h-4 w-4", checkingBuilds && "animate-spin")} />
+                  {checkingBuilds ? "Checking…" : "Check for builds"}
+                </Button>
+                <p className="text-xs text-gray-500 md:col-span-2">
+                  {data.builds
+                    ? <>Builds in <code className="data">apps\</code> on the runner, newest first. Last checked <span className="data">{formatWhen(data.builds.updatedAt)}</span>.</>
+                    : <>Save a new APK in <code className="data">apps\</code> on the runner machine, then check for builds.</>}
+                  {lastBuildsCheck?.status === "failed" && lastBuildsCheck.error && ` Last check failed: ${lastBuildsCheck.error}`}
+                  {" "}Use a dev build: the mobile tests sign in with dev accounts.
+                </p>
+              </div>
+            )}
+
             <p className="text-xs text-gray-500 md:col-span-4">
               {layer.description} Usually takes about {layer.typicalMinutes} min.
               {activeClash && " A run for this choice is already in progress."}
@@ -306,9 +373,9 @@ export default function AutomationRunPanel({
           </p>
         )}
 
-        {data.requests.length > 0 && (
+        {runs.length > 0 && (
           <ul className="divide-y divide-gray-100 border-t border-gray-100">
-            {data.requests.slice(0, 8).map((r) => {
+            {runs.slice(0, 8).map((r) => {
               const waiting =
                 r.status === "queued" &&
                 Date.now() - Date.parse(r.requestedAt) > 2 * 60 * 1000;
@@ -325,6 +392,14 @@ export default function AutomationRunPanel({
                         {r.module && ` · ${moduleLabel(r)}`}
                       </span>
                       <span className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600">{r.environment}</span>
+                      {(r.buildLabel || r.build) && (
+                        <span
+                          className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600"
+                          title={r.build}
+                        >
+                          build {r.buildLabel ?? r.build}
+                        </span>
+                      )}
                       {r.grep && (
                         <code className="data rounded bg-gray-100 px-1.5 text-xs">{r.grep}</code>
                       )}

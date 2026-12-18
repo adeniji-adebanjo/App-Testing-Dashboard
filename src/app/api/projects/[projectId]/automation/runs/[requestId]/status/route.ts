@@ -6,7 +6,7 @@ import {
 } from "@/lib/serverStore";
 import { requireApiToken } from "@/lib/apiAuth";
 import { isUuid } from "@/lib/ingest";
-import { AUTOMATION_REQUESTS_KEY, RunRequest } from "@/lib/automation";
+import { AUTOMATION_REQUESTS_KEY, RunRequest, SAFE_APK } from "@/lib/automation";
 
 export const runtime = "nodejs";
 
@@ -15,9 +15,10 @@ interface RouteContext {
 }
 
 const NEXT: Record<string, RunRequest["status"][]> = {
-  // from → allowed targets; a finished run never moves again
+  // from → allowed targets; a finished run never moves again.
+  // running → running adds details (e.g. the app build) while the run is going.
   queued: ["running", "completed", "failed"],
-  running: ["completed", "failed"],
+  running: ["running", "completed", "failed"],
   completed: [],
   failed: [],
 };
@@ -25,7 +26,7 @@ const NEXT: Record<string, RunRequest["status"][]> = {
 // POST /api/projects/:projectId/automation/runs/:requestId/status
 // Called by the test runner (scripts/hub-run.js), with the same
 // `x-ingest-token` as the results ingest route.
-// Body: { status: running|completed|failed, githubRunUrl?, testRunId?, summary?, error? }
+// Body: { status: running|completed|failed, githubRunUrl?, testRunId?, summary?, error?, build?, buildLabel? }
 export async function POST(req: NextRequest, ctx: RouteContext) {
   const denied = requireApiToken(req, process.env.INGEST_TOKEN, "x-ingest-token");
   if (denied) return denied;
@@ -72,7 +73,16 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     ...current,
     status,
     githubRunUrl: url,
-    startedAt: status === "running" ? now : current.startedAt ?? now,
+    // Set by the first update; a later "running" update only adds details.
+    startedAt: current.startedAt ?? now,
+    build:
+      typeof body.build === "string" && SAFE_APK.test(body.build)
+        ? body.build
+        : current.build,
+    buildLabel:
+      typeof body.buildLabel === "string"
+        ? body.buildLabel.slice(0, 80)
+        : current.buildLabel,
     finishedAt: status === "running" ? undefined : now,
     testRunId:
       typeof body.testRunId === "string" && body.testRunId.length <= 200

@@ -98,6 +98,8 @@ the environment and, optionally, a test ID or title. The hub starts the test rep
 workflow on its self-hosted runner. The run shows as Queued → Running → passed/failed, and its results
 appear in the Test runs list with the run's ID.
 
+For mobile runs, **Check for builds** asks the runner to list the APKs in its `apps\` folder (with the version inside each), and **App build** picks which one to install. Runs and results are labelled with that version.
+
 | Server variable | What it's for |
 |---|---|
 | `AUTOMATION_TARGETS` | Links projects to test repositories, e.g. `{"<projectId>":{"suite":"wma-unified","repo":"official-adebanjo/wma"}}`. Suites are defined in `src/lib/automation.ts`. |

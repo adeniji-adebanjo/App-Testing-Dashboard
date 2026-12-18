@@ -16,6 +16,25 @@ import { EnvironmentType } from "@/types/test-case";
 
 export const AUTOMATION_REQUESTS_KEY = "credit_bureau_automation_requests";
 export const MAX_STORED_REQUESTS = 100;
+export const AUTOMATION_BUILDS_KEY = "credit_bureau_automation_builds";
+
+// Not a test layer: asks the runner to list the APKs it has (apps/ folder) for the Build choice.
+export const BUILDS_LAYER = "builds";
+
+export interface BuildInfo {
+  file: string; // file name in the runner's apps/ folder
+  label: string; // version from the APK, e.g. "1.1.55 (98)"
+  sizeMb: number;
+  modified: string; // ISO
+  isDefault: boolean; // the one ANDROID_APP_PATH in .env names
+}
+
+export interface BuildInventory {
+  updatedAt: string;
+  builds: BuildInfo[];
+}
+
+export const SAFE_APK = /^[A-Za-z0-9._-]{1,120}\.apk$/i;
 
 export type RunRequestStatus = "queued" | "running" | "completed" | "failed";
 
@@ -26,6 +45,8 @@ export interface RunRequest {
   layer: string;
   module?: string;
   grep?: string;
+  build?: string; // APK file name chosen in the hub (mobile)
+  buildLabel?: string; // version of the APK the runner actually installed
   environment: EnvironmentType;
   status: RunRequestStatus;
   requestedBy: string;
@@ -44,6 +65,7 @@ export interface LayerDef {
   description: string;
   environments: EnvironmentType[];
   modules?: { value: string; label: string }[];
+  usesBuilds?: boolean; // runs an app build chosen from the runner's APKs
   typicalMinutes: string;
 }
 
@@ -93,6 +115,7 @@ export const SUITES: Record<string, SuiteDef> = {
           "Runs on the emulator of the runner machine. Dev only, because customer journeys change records.",
         environments: ["dev"],
         typicalMinutes: "15–40",
+        usesBuilds: true,
         modules: [
           { value: "auth", label: "Sign-in" },
           { value: "navigation", label: "Navigation" },
@@ -144,11 +167,13 @@ export interface RunInput {
   environment: string;
   module?: string;
   grep?: string;
+  build?: string;
 }
 
 export function validateRunInput(
   suite: SuiteDef,
   body: unknown,
+  builds: BuildInfo[] = [],
 ): { ok: true; value: RunInput & { environment: EnvironmentType } } | { ok: false; error: string } {
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "Body must be a JSON object." };
@@ -180,6 +205,21 @@ export function validateRunInput(
     }
     grep = b.grep.trim();
   }
+  let build: string | undefined;
+  if (b.build !== undefined && b.build !== "") {
+    if (
+      !layer.usesBuilds ||
+      typeof b.build !== "string" ||
+      !SAFE_APK.test(b.build) ||
+      !builds.some((x) => x.file === b.build)
+    ) {
+      return {
+        ok: false,
+        error: "That build isn't on the runner. Check for builds and choose again.",
+      };
+    }
+    build = b.build;
+  }
   return {
     ok: true,
     value: {
@@ -187,6 +227,7 @@ export function validateRunInput(
       environment: b.environment as EnvironmentType,
       module: moduleId,
       grep,
+      build,
     },
   };
 }
@@ -253,6 +294,7 @@ export async function dispatchWorkflow(
           layer: request.layer,
           module: request.module ?? "",
           grep: request.grep ?? "",
+          build: request.build ?? "",
         },
       }),
     },

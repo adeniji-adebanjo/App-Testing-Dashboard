@@ -8,6 +8,9 @@ import {
 import { requireUser, requireExecutive, isRateLimited } from "@/lib/apiAuth";
 import {
   AUTOMATION_REQUESTS_KEY,
+  AUTOMATION_BUILDS_KEY,
+  BUILDS_LAYER,
+  BuildInventory,
   MAX_STORED_REQUESTS,
   RunRequest,
   getProjectTarget,
@@ -34,18 +37,21 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
   if (!target || !isServerStoreEnabled()) {
     return NextResponse.json({ configured: false, requests: [] });
   }
-  const requests = expireStale(
-    await readProjectData<RunRequest[]>(projectId, AUTOMATION_REQUESTS_KEY, []),
-  );
+  const [requests, inventory] = await Promise.all([
+    readProjectData<RunRequest[]>(projectId, AUTOMATION_REQUESTS_KEY, []),
+    readProjectData<BuildInventory | null>(projectId, AUTOMATION_BUILDS_KEY, null),
+  ]);
   return NextResponse.json({
     configured: true,
     suite: { id: target.suite.id, label: target.suite.label, layers: target.suite.layers },
-    requests,
+    requests: expireStale(requests),
+    builds: inventory,
   });
 }
 
 // POST /api/projects/:projectId/automation/runs
-// Executives only: { layer, environment, module?, grep? } → starts the run.
+// Executives only: { layer, environment, module?, grep?, build? } → starts the run.
+// { layer: "builds" } asks the runner to list its APKs instead (no tests run).
 export async function POST(req: NextRequest, ctx: RouteContext) {
   const auth = await requireExecutive(req);
   if ("response" in auth) return auth.response;
@@ -74,7 +80,17 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
-  const input = validateRunInput(target.suite, body);
+  const isBuildsCheck =
+    typeof body === "object" && body !== null &&
+    (body as Record<string, unknown>).layer === BUILDS_LAYER;
+  const inventory = await readProjectData<BuildInventory | null>(
+    projectId,
+    AUTOMATION_BUILDS_KEY,
+    null,
+  );
+  const input = isBuildsCheck
+    ? ({ ok: true, value: { layer: BUILDS_LAYER, environment: "dev" } } as const)
+    : validateRunInput(target.suite, body, inventory?.builds ?? []);
   if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
 
   const requests = expireStale(
@@ -88,7 +104,11 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   );
   if (clash) {
     return NextResponse.json(
-      { error: "A run for this layer and environment is already queued or running." },
+      {
+        error: isBuildsCheck
+          ? "Already checking for builds."
+          : "A run for this layer and environment is already queued or running.",
+      },
       { status: 409 },
     );
   }

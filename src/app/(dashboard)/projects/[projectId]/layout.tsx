@@ -56,7 +56,10 @@ export default function ProjectLayout({
     }
   }, [loadState, contextLoading, router]);
 
-  if (loadState === "loading" || contextLoading) {
+  // Skeleton only until the project has loaded once. Later background reloads of
+  // the project list (e.g. after a sign-in token refresh) keep the page mounted,
+  // so half-filled forms and selections aren't wiped.
+  if (loadState === "loading" || (contextLoading && loadState !== "success")) {
     return (
       <div className="p-8 space-y-6">
         <Skeleton className="h-8 w-64" />
