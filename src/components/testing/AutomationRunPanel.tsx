@@ -4,7 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthHeaders } from "@/lib/auth";
-import type { RunRequest, LayerDef, BuildInventory } from "@/lib/automation";
+import type {
+  RunRequest,
+  LayerDef,
+  BuildInventory,
+  LiveResult,
+  RunProgress,
+} from "@/lib/automation";
 import type { EnvironmentType } from "@/types/test-case";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,6 +26,7 @@ import {
   XCircle,
   Server,
   RefreshCw,
+  ChevronDown,
 } from "lucide-react";
 
 interface RunsResponse {
@@ -96,6 +103,134 @@ function StatusBadge({ r }: { r: RunRequest }) {
   );
 }
 
+// Passed / failed / other as one bar, against the expected total when it's known.
+function ProgressBar({ p }: { p: RunProgress }) {
+  const of = Math.max(p.total ?? p.done, p.done, 1);
+  const pct = (n: number) => `${(n / of) * 100}%`;
+  const other = p.done - p.passed - p.failed;
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        className="flex h-1.5 w-40 overflow-hidden rounded-full bg-gray-100"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={of}
+        aria-valuenow={p.done}
+        aria-label="Tests finished"
+      >
+        <div
+          className="bg-pass transition-[width] duration-500"
+          style={{ width: pct(p.passed) }}
+        />
+        <div
+          className="bg-fail transition-[width] duration-500"
+          style={{ width: pct(p.failed) }}
+        />
+        <div
+          className="bg-gray-300 transition-[width] duration-500"
+          style={{ width: pct(other) }}
+        />
+      </div>
+      <span className="data text-xs text-gray-600">
+        {p.total ? `${p.done}/${p.total}` : `${p.done} done`}
+        {p.failed > 0 && (
+          <span className="text-fail"> · {p.failed} failed</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+const LIVE_STATUS: Record<
+  LiveResult["status"],
+  { label: string; className: string }
+> = {
+  pass: { label: "Passed", className: "text-pass" },
+  fail: { label: "Failed", className: "text-fail" },
+  pending: { label: "Skipped", className: "text-gray-500" },
+  blocked: { label: "Blocked", className: "text-pending" },
+};
+
+// The tests a run has finished so far, newest first. Refreshes while the run is going.
+function LiveResults({
+  projectId,
+  requestId,
+  live,
+}: {
+  projectId: string;
+  requestId: string;
+  live: boolean;
+}) {
+  const [onlyFailed, setOnlyFailed] = useState(false);
+  const { data, isLoading } = useQuery({
+    queryKey: ["automationProgress", projectId, requestId],
+    queryFn: async (): Promise<{ results: LiveResult[] }> => {
+      const res = await fetch(
+        `/api/projects/${projectId}/automation/runs/${requestId}/progress`,
+        { headers: await getAuthHeaders() },
+      );
+      if (!res.ok) throw new Error(`Failed to load progress (${res.status})`);
+      return res.json();
+    },
+    refetchInterval: live ? 5_000 : false,
+  });
+  const results = (data?.results ?? []).filter(
+    (r) => !onlyFailed || r.status === "fail",
+  );
+
+  if (isLoading)
+    return <p className="py-2 text-xs text-gray-500">Loading tests…</p>;
+  return (
+    <div className="mt-2 rounded-md border border-gray-200">
+      <div className="flex items-center justify-between border-b border-gray-100 px-3 py-1.5">
+        <span className="eyebrow">
+          {live ? "Finished so far" : "Tests that ran"}
+        </span>
+        <label className="flex items-center gap-1.5 text-xs text-gray-600">
+          <input
+            type="checkbox"
+            checked={onlyFailed}
+            onChange={(e) => setOnlyFailed(e.target.checked)}
+          />
+          Failed only
+        </label>
+      </div>
+      {results.length === 0 ? (
+        <p className="px-3 py-3 text-xs text-gray-500">
+          {onlyFailed ? "No failures so far." : "No test has finished yet."}
+        </p>
+      ) : (
+        <ul
+          className="max-h-72 divide-y divide-gray-100 overflow-y-auto"
+          aria-live="polite"
+        >
+          {results.map((t) => (
+            <li
+              key={t.testCaseId}
+              className="grid grid-cols-[4.5rem_1fr] gap-x-3 px-3 py-1.5 text-xs"
+            >
+              <span
+                className={cn("font-medium", LIVE_STATUS[t.status].className)}
+              >
+                {LIVE_STATUS[t.status].label}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-gray-900" title={t.scenario}>
+                  {t.scenario}
+                </p>
+                <p className="truncate text-gray-500">
+                  <span className="data">{t.testCaseId}</span> · {t.module}
+                </p>
+                {t.notes && <p className="mt-0.5 text-fail">{t.notes}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function AutomationRunPanel({
   projectId,
   onOpenRun,
@@ -109,12 +244,12 @@ export default function AutomationRunPanel({
   const { data, isLoading } = useQuery({
     queryKey: ["automationRuns", projectId],
     queryFn: () => fetchRuns(projectId),
-    // Poll quickly only while something is queued or running.
+    // Poll quickly only while something is queued or running (the runner sends progress every 5 s).
     refetchInterval: (q) =>
       q.state.data?.requests.some(
         (r) => r.status === "queued" || r.status === "running",
       )
-        ? 10_000
+        ? 5_000
         : 60_000,
   });
 
@@ -124,6 +259,7 @@ export default function AutomationRunPanel({
   const [moduleChoice, setModule] = useState("");
   const [grep, setGrep] = useState("");
   const [buildChoice, setBuild] = useState("");
+  const [openRun, setOpenRun] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,7 +273,9 @@ export default function AutomationRunPanel({
   const builds = data?.builds?.builds ?? [];
   // A build that has since left the runner's list falls back to the default.
   const buildValue =
-    layer?.usesBuilds && builds.some((b) => b.file === buildChoice) ? buildChoice : "";
+    layer?.usesBuilds && builds.some((b) => b.file === buildChoice)
+      ? buildChoice
+      : "";
   const defaultBuild = builds.find((b) => b.isDefault);
 
   // When a run finishes, refresh the Test Runs list so its results appear.
@@ -147,7 +285,10 @@ export default function AutomationRunPanel({
     const done = new Set(
       data.requests.filter((r) => r.status === "completed").map((r) => r.id),
     );
-    if (finished.current && [...done].some((id) => !finished.current!.has(id))) {
+    if (
+      finished.current &&
+      [...done].some((id) => !finished.current!.has(id))
+    ) {
       queryClient.invalidateQueries({ queryKey: ["testRuns", projectId] });
     }
     finished.current = done;
@@ -158,7 +299,8 @@ export default function AutomationRunPanel({
   const runs = data.requests.filter((r) => r.layer !== BUILDS_LAYER);
   const lastBuildsCheck = data.requests.find((r) => r.layer === BUILDS_LAYER);
   const checkingBuilds =
-    lastBuildsCheck?.status === "queued" || lastBuildsCheck?.status === "running";
+    lastBuildsCheck?.status === "queued" ||
+    lastBuildsCheck?.status === "running";
 
   const activeClash = data.requests.some(
     (r) =>
@@ -180,7 +322,8 @@ export default function AutomationRunPanel({
         body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+      if (!res.ok)
+        throw new Error(body.error || `Request failed (${res.status})`);
       await queryClient.invalidateQueries({
         queryKey: ["automationRuns", projectId],
       });
@@ -251,14 +394,19 @@ export default function AutomationRunPanel({
                       key={env}
                       type="button"
                       disabled={!allowed}
-                      title={allowed ? undefined : `${layer.label} doesn't run on ${ENV_LABEL[env]}`}
+                      title={
+                        allowed
+                          ? undefined
+                          : `${layer.label} doesn't run on ${ENV_LABEL[env]}`
+                      }
                       onClick={() => setEnvironment(env)}
                       className={cn(
                         "data flex-1 rounded px-2 py-1.5 text-xs transition-colors",
                         environment === env
                           ? "bg-gray-900 text-white"
                           : "text-gray-600 hover:bg-gray-100",
-                        !allowed && "cursor-not-allowed text-gray-300 hover:bg-transparent",
+                        !allowed &&
+                          "cursor-not-allowed text-gray-300 hover:bg-transparent",
                       )}
                     >
                       {ENV_LABEL[env]}
@@ -333,7 +481,8 @@ export default function AutomationRunPanel({
                     </option>
                     {builds.map((b) => (
                       <option key={b.file} value={b.file}>
-                        {b.file} · {b.label} · {formatWhen(b.modified)} · {b.sizeMb} MB
+                        {b.file} · {b.label} · {formatWhen(b.modified)} ·{" "}
+                        {b.sizeMb} MB
                       </option>
                     ))}
                   </select>
@@ -345,21 +494,38 @@ export default function AutomationRunPanel({
                   disabled={submitting || checkingBuilds}
                   className="gap-2"
                 >
-                  <RefreshCw className={cn("h-4 w-4", checkingBuilds && "animate-spin")} />
+                  <RefreshCw
+                    className={cn("h-4 w-4", checkingBuilds && "animate-spin")}
+                  />
                   {checkingBuilds ? "Checking…" : "Check for builds"}
                 </Button>
                 <p className="text-xs text-gray-500 md:col-span-2">
-                  {data.builds
-                    ? <>Builds in <code className="data">apps\</code> on the runner, newest first. Last checked <span className="data">{formatWhen(data.builds.updatedAt)}</span>.</>
-                    : <>Save a new APK in <code className="data">apps\</code> on the runner machine, then check for builds.</>}
-                  {lastBuildsCheck?.status === "failed" && lastBuildsCheck.error && ` Last check failed: ${lastBuildsCheck.error}`}
-                  {" "}Use a dev build: the mobile tests sign in with dev accounts.
+                  {data.builds ? (
+                    <>
+                      Builds in <code className="data">apps\</code> on the
+                      runner, newest first. Last checked{" "}
+                      <span className="data">
+                        {formatWhen(data.builds.updatedAt)}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Save a new APK in <code className="data">apps\</code> on
+                      the runner machine, then check for builds.
+                    </>
+                  )}
+                  {lastBuildsCheck?.status === "failed" &&
+                    lastBuildsCheck.error &&
+                    ` Last check failed: ${lastBuildsCheck.error}`}{" "}
+                  Use a dev build: the mobile tests sign in with dev accounts.
                 </p>
               </div>
             )}
 
             <p className="text-xs text-gray-500 md:col-span-4">
-              {layer.description} Usually takes about {layer.typicalMinutes} min.
+              {layer.description} Usually takes about {layer.typicalMinutes}{" "}
+              min.
               {activeClash && " A run for this choice is already in progress."}
             </p>
             {error && (
@@ -368,8 +534,8 @@ export default function AutomationRunPanel({
           </div>
         ) : (
           <p className="text-sm text-gray-500">
-            Only executives can start runs. Each run&apos;s results appear here and in
-            the list below when it finishes.
+            Only executives can start runs. Each run&apos;s results appear here
+            and in the list below when it finishes.
           </p>
         )}
 
@@ -380,55 +546,96 @@ export default function AutomationRunPanel({
                 r.status === "queued" &&
                 Date.now() - Date.parse(r.requestedAt) > 2 * 60 * 1000;
               return (
-                <li
-                  key={r.id}
-                  className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <StatusBadge r={r} />
-                      <span className="font-medium text-gray-900">
-                        {layerLabel(r.layer)}
-                        {r.module && ` · ${moduleLabel(r)}`}
-                      </span>
-                      <span className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600">{r.environment}</span>
-                      {(r.buildLabel || r.build) && (
-                        <span
-                          className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600"
-                          title={r.build}
-                        >
-                          build {r.buildLabel ?? r.build}
+                <li key={r.id} className="py-2.5">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <StatusBadge r={r} />
+                        <span className="font-medium text-gray-900">
+                          {layerLabel(r.layer)}
+                          {r.module && ` · ${moduleLabel(r)}`}
                         </span>
-                      )}
-                      {r.grep && (
-                        <code className="data rounded bg-gray-100 px-1.5 text-xs">{r.grep}</code>
+                        <span className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600">
+                          {r.environment}
+                        </span>
+                        {(r.buildLabel || r.build) && (
+                          <span
+                            className="data rounded bg-gray-100 px-1.5 text-xs text-gray-600"
+                            title={r.build}
+                          >
+                            build {r.buildLabel ?? r.build}
+                          </span>
+                        )}
+                        {r.grep && (
+                          <code className="data rounded bg-gray-100 px-1.5 text-xs">
+                            {r.grep}
+                          </code>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        {r.requestedBy} ·{" "}
+                        <span className="data">
+                          {formatWhen(r.requestedAt)}
+                        </span>
+                        {waiting &&
+                          " · Still waiting for the runner. Check that the runner machine is on."}
+                        {r.status === "failed" && r.error && ` · ${r.error}`}
+                      </p>
+                      {r.status === "running" && r.progress && (
+                        <div className="mt-1.5">
+                          <ProgressBar p={r.progress} />
+                        </div>
                       )}
                     </div>
-                    <p className="text-xs text-gray-500">
-                      {r.requestedBy} · <span className="data">{formatWhen(r.requestedAt)}</span>
-                      {waiting &&
-                        " · Still waiting for the runner. Check that the runner machine is on."}
-                      {r.status === "failed" && r.error && ` · ${r.error}`}
-                    </p>
+                    <div className="flex shrink-0 gap-2">
+                      {r.testRunId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onOpenRun(r.testRunId!)}
+                        >
+                          View results
+                        </Button>
+                      )}
+                      {(r.status === "running" ||
+                        (r.status === "failed" && r.progress)) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={openRun === r.id}
+                          onClick={() =>
+                            setOpenRun(openRun === r.id ? null : r.id)
+                          }
+                        >
+                          {openRun === r.id ? "Hide tests" : "Show tests"}
+                          <ChevronDown
+                            className={cn(
+                              "ml-1 h-3 w-3 transition-transform",
+                              openRun === r.id && "rotate-180",
+                            )}
+                          />
+                        </Button>
+                      )}
+                      {r.githubRunUrl && (
+                        <Button size="sm" variant="ghost" asChild>
+                          <a
+                            href={r.githubRunUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Log <ExternalLink className="ml-1 h-3 w-3" />
+                          </a>
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex shrink-0 gap-2">
-                    {r.testRunId && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onOpenRun(r.testRunId!)}
-                      >
-                        View results
-                      </Button>
-                    )}
-                    {r.githubRunUrl && (
-                      <Button size="sm" variant="ghost" asChild>
-                        <a href={r.githubRunUrl} target="_blank" rel="noopener noreferrer">
-                          Log <ExternalLink className="ml-1 h-3 w-3" />
-                        </a>
-                      </Button>
-                    )}
-                  </div>
+                  {openRun === r.id && (
+                    <LiveResults
+                      projectId={projectId}
+                      requestId={r.id}
+                      live={r.status === "running"}
+                    />
+                  )}
                 </li>
               );
             })}

@@ -2,11 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   readProjectData,
   writeProjectData,
+  deleteProjectData,
   isServerStoreEnabled,
 } from "@/lib/serverStore";
 import { requireApiToken } from "@/lib/apiAuth";
 import { isUuid } from "@/lib/ingest";
-import { AUTOMATION_REQUESTS_KEY, RunRequest, SAFE_APK } from "@/lib/automation";
+import {
+  AUTOMATION_REQUESTS_KEY,
+  automationProgressKey,
+  RunRequest,
+  SAFE_APK,
+} from "@/lib/automation";
 
 export const runtime = "nodejs";
 
@@ -101,5 +107,10 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     requests.map((r) => (r.id === requestId ? updated : r)),
   );
   if (!saved.ok) return NextResponse.json({ error: "Could not save." }, { status: 502 });
+  // A completed run's results are now in the Test runs list, so its live copy can go.
+  // A failed run keeps it: it may be the only record of what ran.
+  if (status === "completed") {
+    await deleteProjectData(projectId, automationProgressKey(requestId));
+  }
   return NextResponse.json({ request: updated });
 }

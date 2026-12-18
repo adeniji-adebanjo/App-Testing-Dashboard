@@ -34,6 +34,29 @@ export interface BuildInventory {
   builds: BuildInfo[];
 }
 
+// Live per-test progress of one run, kept while it runs (and after, if it failed:
+// then it's the only record of what ran). Removed when the run completes, because
+// its full results are then in the Test runs list.
+export const automationProgressKey = (requestId: string) =>
+  `automation_progress_${requestId}`;
+
+export interface LiveResult {
+  testCaseId: string;
+  status: "pass" | "fail" | "pending" | "blocked";
+  module: string;
+  scenario: string;
+  notes?: string;
+  at: string; // when the hub received it
+}
+
+export interface RunProgress {
+  total?: number; // known up front for web layers; mobile counts as it goes
+  done: number;
+  passed: number;
+  failed: number;
+  updatedAt: string;
+}
+
 export const SAFE_APK = /^[A-Za-z0-9._-]{1,120}\.apk$/i;
 
 export type RunRequestStatus = "queued" | "running" | "completed" | "failed";
@@ -56,6 +79,7 @@ export interface RunRequest {
   githubRunUrl?: string;
   testRunId?: string;
   summary?: { total: number; passed: number; failed: number };
+  progress?: RunProgress; // live counts while the run is going
   error?: string;
 }
 
