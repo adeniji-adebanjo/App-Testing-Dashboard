@@ -1,8 +1,14 @@
 "use client";
 
+import { useState } from "react";
+import { useParams } from "next/navigation";
 import TestRunsManager from "@/components/testing/TestRunsManager";
+import AutomationRunPanel from "@/components/testing/AutomationRunPanel";
 
 export default function ProjectTestRunsPage() {
+  const { projectId } = useParams();
+  const [focusRun, setFocusRun] = useState<{ id: string; nonce: number }>();
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="space-y-1 sm:space-y-2">
@@ -15,7 +21,12 @@ export default function ProjectTestRunsPage() {
         </p>
       </div>
 
-      <TestRunsManager />
+      <AutomationRunPanel
+        projectId={projectId as string}
+        onOpenRun={(id) => setFocusRun({ id, nonce: Date.now() })}
+      />
+
+      <TestRunsManager focusRun={focusRun} />
     </div>
   );
 }

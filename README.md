@@ -90,3 +90,19 @@ You can customize the testing matrix via the **"Configure Modules"** button on t
 ---
 
 Developed with ❤️ for quality assurance excellence.
+
+## Running tests from the hub
+
+Executives can start a project's automated tests from **Test runs → Run automated tests**: pick what to test,
+the environment and, optionally, a test ID or title. The hub starts the test repository's `hub-run.yml`
+workflow on its self-hosted runner. The run shows as Queued → Running → passed/failed, and its results
+appear in the Test runs list with the run's ID.
+
+| Server variable | What it's for |
+|---|---|
+| `AUTOMATION_TARGETS` | Links projects to test repositories, e.g. `{"<projectId>":{"suite":"wma-unified","repo":"official-adebanjo/wma"}}`. Suites are defined in `src/lib/automation.ts`. |
+| `GITHUB_DISPATCH_TOKEN` | Fine-grained GitHub token with **Actions: read and write** on the test repository only. |
+| `EXECUTIVE_EMAILS` | Comma-separated emails allowed to start runs. Falls back to `NEXT_PUBLIC_EXECUTIVE_EMAIL`. |
+| `INGEST_TOKEN` | Already used for results. The runner also uses it for status updates; set the same value as the test repo's `HUB_INGEST_TOKEN` secret. |
+
+Runner setup for the WMA suite: `docs/HUB-RUNNER.md` in that repository.
