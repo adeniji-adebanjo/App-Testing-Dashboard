@@ -15,17 +15,27 @@ import {
   Rocket,
   X,
   LayoutGrid,
-  ChevronRight,
   Settings,
   Shield,
   LogOut,
   LogIn,
+  type LucideIcon,
 } from "lucide-react";
 import ProjectSwitcher from "@/components/project/ProjectSwitcher";
 import { useAuth } from "@/context/AuthContext";
 import { useRole } from "@/context/RoleContext";
 import { ALL_ROLES, ROLE_META, Role } from "@/types/role";
 import { useCloudSyncStatus } from "@/hooks/useCloudSyncStatus";
+
+interface NavItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+}
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
 
 export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const pathname = usePathname();
@@ -34,57 +44,49 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const { role, setRole } = useRole();
   const router = useRouter();
 
-  const getNavItems = () => {
+  const getNavGroups = (): NavGroup[] => {
     if (!projectId) {
-      const items = [
-        { name: "Project Hub", href: "/dashboard", icon: LayoutGrid },
+      const items: NavItem[] = [
+        { name: "All projects", href: "/dashboard", icon: LayoutGrid },
       ];
-      // Add Executive Dashboard for authenticated users
       if (isAuthenticated) {
-        items.push({
-          name: "Executive Dashboard",
-          href: "/executive",
-          icon: Shield,
-        });
+        items.push({ name: "Executive overview", href: "/executive", icon: Shield });
       }
-      return items;
+      return [{ label: "Hub", items }];
     }
 
     const base = `/projects/${projectId}`;
-
-    // Core navigation items
-    const navItems = [{ name: "Overview", href: base, icon: Home }];
-
-    // Built-in testing pages — seeded/imported test cases live here, organised
-    // by module (auto-generated dynamic tabs are no longer shown).
-    navItems.push(
+    // Grouped by stage of the QA cycle: what to test, testing it, deciding to ship.
+    return [
+      { label: "Project", items: [{ name: "Overview", href: base, icon: Home }] },
       {
-        name: "Functional Testing",
-        href: `${base}/functional-testing`,
-        icon: ClipboardList,
+        label: "Plan",
+        items: [
+          { name: "Requirements", href: `${base}/requirements`, icon: ListChecks },
+          { name: "Functional tests", href: `${base}/functional-testing`, icon: ClipboardList },
+          { name: "Non-functional tests", href: `${base}/non-functional-testing`, icon: Activity },
+        ],
       },
       {
-        name: "Non-Functional Testing",
-        href: `${base}/non-functional-testing`,
-        icon: Activity,
+        label: "Execute",
+        items: [
+          { name: "Test runs", href: `${base}/test-runs`, icon: FlaskConical },
+          { name: "Defects", href: `${base}/defects`, icon: Bug },
+        ],
       },
-    );
-
-    // Remaining standard items
-    navItems.push(
-      { name: "Requirements", href: `${base}/requirements`, icon: ListChecks },
-      { name: "Test Runs", href: `${base}/test-runs`, icon: FlaskConical },
-      { name: "Defect Tracking", href: `${base}/defects`, icon: Bug },
-      { name: "Success Metrics", href: `${base}/metrics`, icon: BarChart3 },
-      { name: "Release Readiness", href: `${base}/releases`, icon: Rocket },
-      { name: "Reports & Export", href: `${base}/reports`, icon: FileText },
-      { name: "Settings", href: `${base}/settings`, icon: Settings },
-    );
-
-    return navItems;
+      {
+        label: "Decide",
+        items: [
+          { name: "Metrics", href: `${base}/metrics`, icon: BarChart3 },
+          { name: "Release readiness", href: `${base}/releases`, icon: Rocket },
+          { name: "Reports", href: `${base}/reports`, icon: FileText },
+        ],
+      },
+      { label: "", items: [{ name: "Settings", href: `${base}/settings`, icon: Settings }] },
+    ];
   };
 
-  const navigation = getNavItems();
+  const groups = getNavGroups();
 
   const handleSignOut = async () => {
     await signOut();
@@ -94,92 +96,99 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const { getStatusText, getStatusColor, getDotColor } = useCloudSyncStatus();
 
   return (
-    <div className="flex h-screen w-64 flex-col bg-gray-900 text-white shadow-2xl">
-      <div className="flex h-16 items-center justify-between border-b border-gray-800 px-6">
-        <h1 className="text-xl font-black tracking-tighter text-white uppercase italic">
-          <Link href="/">
-            Test<span className="text-primary not-italic">Portal</span>
-          </Link>
-        </h1>
+    <div className="flex h-screen w-64 flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex h-16 items-center justify-between px-5">
+        <Link
+          href="/"
+          className="flex items-baseline gap-2 rounded-sm text-white"
+        >
+          <span className="text-lg font-bold tracking-tight">QA Hub</span>
+          <span className="data text-[10px] text-gray-400">dev · staging · prod</span>
+        </Link>
         {onClose && (
           <button
             onClick={onClose}
-            className="rounded-md p-1 hover:bg-gray-800 lg:hidden text-gray-400"
+            aria-label="Close menu"
+            className="rounded-md p-1 text-gray-400 hover:bg-sidebar-accent lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
         )}
       </div>
 
-      <div className="px-4 py-6">
+      <div className="px-4 pb-4">
         <ProjectSwitcher />
       </div>
 
-      <div className="px-4 mb-2">
-        <div className="h-px bg-gray-800 w-full" />
-      </div>
-
-      <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-4">
-        <p className="text-[10px] font-bold uppercase text-gray-500 px-2 mb-2 tracking-wider">
-          {projectId ? "Project Navigation" : "Main Menu"}
-        </p>
-        {navigation.map((item) => {
-          const isActive = pathname === item.href;
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              onClick={onClose}
-              className={cn(
-                "group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                isActive
-                  ? "bg-primary/20 text-white border border-primary/30 shadow-[0_0_15px_rgba(var(--primary),0.1)] scale-[1.02]"
-                  : "text-gray-400 hover:bg-gray-800/50 hover:text-white",
-              )}
-            >
-              <div className="flex items-center">
-                <item.icon
-                  className={cn(
-                    "mr-3 h-5 w-5 shrink-0 transition-colors",
-                    isActive
-                      ? "text-white"
-                      : "text-gray-500 group-hover:text-gray-300",
-                  )}
-                />
-                <span className="truncate">{item.name}</span>
-              </div>
-              {isActive && <ChevronRight size={14} className="opacity-50" />}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
+        {groups.map((group, gi) => (
+          <div key={gi} className={cn(gi > 0 && "mt-5")}>
+            {group.label && (
+              <p className="eyebrow px-3 pb-1.5 text-gray-500!">{group.label}</p>
+            )}
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = pathname === item.href;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onClose}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                        isActive
+                          ? "bg-sidebar-accent font-medium text-white before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-blue-500"
+                          : "text-gray-400 hover:bg-sidebar-accent/60 hover:text-white",
+                      )}
+                    >
+                      <item.icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          isActive ? "text-blue-200" : "text-gray-500",
+                        )}
+                      />
+                      <span className="truncate">{item.name}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <div className="border-t border-gray-800 p-6 bg-gray-900/50">
+      <div className="border-t border-sidebar-border p-4">
         {isAuthenticated ? (
           <>
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-linear-to-br from-primary to-blue-600 flex items-center justify-center text-[10px] font-bold">
+              <div className="data flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-[11px] font-medium text-white">
                 {user?.email?.slice(0, 2).toUpperCase() || "QA"}
               </div>
-              <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-xs font-bold truncate">
-                  {user?.email || "QA Executive"}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-xs font-medium text-white">
+                  {user?.email || "Signed in"}
                 </span>
-                <span className="text-[10px] text-gray-500 truncate flex items-center gap-1">
-                  <Shield size={10} className="text-primary" />
+                <span className="truncate text-[11px] text-gray-400">
                   {ROLE_META[role].label}
                 </span>
               </div>
+              <button
+                onClick={handleSignOut}
+                aria-label="Sign out"
+                title="Sign out"
+                className="rounded-md p-1.5 text-gray-400 transition-colors hover:bg-sidebar-accent hover:text-white"
+              >
+                <LogOut size={15} />
+              </button>
             </div>
             {/* Governance role (§8) */}
-            <div className="mt-3">
-              <label className="text-[9px] font-bold uppercase tracking-wider text-gray-500">
-                Governance Role
-              </label>
+            <label className="mt-3 block">
+              <span className="eyebrow text-gray-500!">Acting as</span>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role)}
-                className="mt-1 w-full rounded-lg bg-gray-800 border border-gray-700 text-xs text-gray-200 px-2 py-1.5 outline-none focus:ring-1 focus:ring-primary"
+                className="mt-1 w-full rounded-md border border-gray-700 bg-sidebar-accent px-2 py-1.5 text-xs text-gray-100"
                 title={ROLE_META[role].description}
               >
                 {ALL_ROLES.map((r) => (
@@ -188,35 +197,23 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                   </option>
                 ))}
               </select>
-            </div>
-            <button
-              onClick={handleSignOut}
-              className="mt-4 w-full flex items-center justify-center gap-2 py-2 rounded-lg text-xs text-gray-400 hover:text-white hover:bg-gray-800 transition-colors cursor-pointer"
-            >
-              <LogOut size={14} />
-              Sign Out
-            </button>
+            </label>
           </>
         ) : (
           <Link
             href="/login"
-            className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium bg-primary/20 text-white hover:bg-primary/30 transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-2 rounded-md bg-primary py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
           >
             <LogIn size={16} />
-            Executive Login
+            Sign in
           </Link>
         )}
-        <div className="mt-4 pt-4 border-t border-gray-800 flex justify-between items-center text-[10px] text-gray-500">
+        <div className="data mt-4 flex items-center justify-between text-[10px] text-gray-500">
           <span>v2.0.0</span>
-          <div className={cn("flex items-center gap-1", getStatusColor())}>
-            <div
-              className={cn(
-                "w-1 h-1 rounded-full animate-pulse",
-                getDotColor(),
-              )}
-            />
-            <span>{getStatusText()}</span>
-          </div>
+          <span className={cn("flex items-center gap-1.5", getStatusColor())}>
+            <span className={cn("h-1.5 w-1.5 rounded-full", getDotColor())} />
+            {getStatusText()}
+          </span>
         </div>
       </div>
     </div>

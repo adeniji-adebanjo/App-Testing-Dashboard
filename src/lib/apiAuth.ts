@@ -69,6 +69,65 @@ export async function requireUser(
   };
 }
 
+// Like requireUser, but also requires the signed-in user to be an executive.
+// The list is read on the server (EXECUTIVE_EMAILS, comma-separated, falling
+// back to NEXT_PUBLIC_EXECUTIVE_EMAIL), so the browser's own `isExecutive`
+// flag is never trusted for actions such as starting test runs.
+export async function requireExecutive(
+  request: NextRequest,
+): Promise<{ userId: string; email: string } | { response: NextResponse }> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    if (process.env.NODE_ENV !== "production") {
+      return { userId: "demo-user", email: "demo@localhost" };
+    }
+    return {
+      response: NextResponse.json(
+        { error: "Authentication is not configured" },
+        { status: 503 },
+      ),
+    };
+  }
+
+  const token = request.headers
+    .get("authorization")
+    ?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) {
+    return {
+      response: NextResponse.json({ error: "Sign in required" }, { status: 401 }),
+    };
+  }
+  const sb = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data } = await sb.auth.getUser(token);
+  const email = data.user?.email?.toLowerCase();
+  if (!data.user || !email) {
+    return {
+      response: NextResponse.json({ error: "Sign in required" }, { status: 401 }),
+    };
+  }
+
+  const allowed = (
+    process.env.EXECUTIVE_EMAILS ||
+    process.env.NEXT_PUBLIC_EXECUTIVE_EMAIL ||
+    ""
+  )
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (!allowed.includes(email)) {
+    return {
+      response: NextResponse.json(
+        { error: "Only executives can start test runs" },
+        { status: 403 },
+      ),
+    };
+  }
+  return { userId: data.user.id, email };
+}
+
 // Simple fixed-window rate limiter. In-memory, so limits are per server
 // instance — enough to stop a single client looping on an expensive endpoint,
 // not a substitute for a shared store (e.g. Redis) behind multiple instances.

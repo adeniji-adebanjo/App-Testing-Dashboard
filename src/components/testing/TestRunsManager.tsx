@@ -53,7 +53,13 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-export default function TestRunsManager() {
+export default function TestRunsManager({
+  focusRun,
+}: {
+  // Opens this run when it's in the list (e.g. "View results" on an automated run).
+  // `nonce` lets the same run be opened again after going back to the list.
+  focusRun?: { id: string; nonce: number };
+} = {}) {
   const { projectId } = useParams();
   const id = projectId as string;
   const { user } = useAuth();
@@ -65,6 +71,16 @@ export default function TestRunsManager() {
   const updateRuns = useUpdateTestRuns(id);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  // Open a run requested from outside once it's loaded (state adjusted during render, not in an effect).
+  const [handledFocus, setHandledFocus] = useState<number | null>(null);
+  if (
+    focusRun &&
+    focusRun.nonce !== handledFocus &&
+    runs?.some((r) => r.id === focusRun.id)
+  ) {
+    setHandledFocus(focusRun.nonce);
+    setSelectedRunId(focusRun.id);
+  }
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<{
     name: string;

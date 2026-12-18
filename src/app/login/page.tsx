@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Lock, Mail, Shield, Sparkles, Eye, EyeOff } from "lucide-react";
+import { Lock, Mail, Sparkles, Eye, EyeOff } from "lucide-react";
 import { isSupabaseEnabled } from "@/lib/supabase";
 
 export default function LoginPage() {
@@ -63,26 +63,21 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-black tracking-tighter text-white uppercase italic">
-            Test<span className="text-primary not-italic">Portal</span>
-          </h1>
-          <p className="text-gray-400 mt-2 text-sm">QA Executive Dashboard</p>
+          <h1 className="text-3xl font-bold tracking-tight text-white">QA Hub</h1>
+          <p className="data mt-2 text-xs text-gray-400">dev · staging · prod</p>
         </div>
 
-        <Card className="border-none shadow-2xl bg-white/5 backdrop-blur-xl">
+        <Card className="border border-gray-800 bg-gray-800/60 shadow-none">
           <CardHeader className="text-center pb-2">
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center mb-4">
-              <Shield className="w-8 h-8 text-primary" />
-            </div>
-            <CardTitle className="text-xl text-white">
-              Executive Access
+                        <CardTitle className="text-xl text-white">
+              Sign in
             </CardTitle>
             <p className="text-gray-400 text-sm mt-1">
-              Sign in to manage your testing portfolio
+              Use your QA Hub account. Executives can also start test runs.
             </p>
           </CardHeader>
 
@@ -149,14 +144,14 @@ export default function LoginPage() {
                 className="w-full py-6 font-bold cursor-pointer"
                 disabled={isLoading}
               >
-                {isLoading ? "Signing in..." : "Sign In"}
+                {isLoading ? "Signing in…" : "Sign in"}
               </Button>
             </form>
           </CardContent>
         </Card>
 
         <p className="text-center text-gray-500 text-xs mt-6">
-          Protected access for authorized QA personnel only
+          For the QA team and invited reviewers.
         </p>
       </div>
     </div>

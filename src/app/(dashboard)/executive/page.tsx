@@ -101,7 +101,7 @@ export default function ExecutiveDashboardPage() {
         <div className="flex gap-2">
           <Link href="/">
             <Button variant="outline" className="cursor-pointer">
-              Project Hub
+              All projects
             </Button>
           </Link>
         </div>

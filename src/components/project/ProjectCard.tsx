@@ -44,10 +44,10 @@ export default function ProjectCard({ project }: ProjectCardProps) {
   const Icon = iconMap[project.icon as keyof typeof iconMap] || Monitor;
 
   const statusColors = {
-    active: "bg-green-500/10 text-green-500 border-green-500/20",
-    completed: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-    "on-hold": "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
-    archived: "bg-gray-500/10 text-gray-500 border-gray-500/20",
+    active: "bg-pass/10 text-pass border-pass/20",
+    completed: "bg-blue-50 text-blue-700 border-blue-200",
+    "on-hold": "bg-pending/10 text-pending border-pending/20",
+    archived: "bg-gray-100 text-gray-500 border-gray-200",
   };
 
   const phaseLabels = {
@@ -61,9 +61,9 @@ export default function ProjectCard({ project }: ProjectCardProps) {
   return (
     <>
       <Link href={`/projects/${project.id}`} className="block group">
-        <Card className="h-full overflow-hidden border-gray-200 transition-all duration-300 hover:shadow-xl hover:border-primary/50 bg-white/50 backdrop-blur-sm">
+        <Card className="flex h-full flex-col overflow-hidden border-gray-200 shadow-none transition-colors duration-200 group-hover:border-gray-400 group-focus-visible:border-primary">
           <div
-            className="h-2 w-full"
+            className="h-1 w-full"
             style={{ backgroundColor: project.color }}
           />
           <CardHeader className="pb-4">
@@ -80,7 +80,7 @@ export default function ProjectCard({ project }: ProjectCardProps) {
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-[9px] uppercase font-black px-1.5 py-0 border-none bg-gray-100 text-gray-500 h-5 flex items-center gap-1 self-center"
+                  className="flex h-5 items-center gap-1 self-center border-none bg-gray-100 px-1.5 py-0 text-[10px] font-medium text-gray-600"
                 >
                   {project.projectType === "mobile" ? (
                     <Smartphone size={10} strokeWidth={3} />
@@ -93,14 +93,14 @@ export default function ProjectCard({ project }: ProjectCardProps) {
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] uppercase font-bold px-2 py-0",
+                  "px-2 py-0 text-[11px] font-medium capitalize",
                   statusColors[project.status],
                 )}
               >
                 {project.status}
               </Badge>
             </div>
-            <CardTitle className="text-xl group-hover:text-primary transition-colors flex items-center justify-between gap-2">
+            <CardTitle className="flex items-center justify-between gap-2 text-xl font-bold transition-colors group-hover:text-primary">
               <span className="min-w-0 flex-1 truncate">{project.name}</span>
               <ArrowRight className="h-4 w-4 shrink-0 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
             </CardTitle>
@@ -115,8 +115,8 @@ export default function ProjectCard({ project }: ProjectCardProps) {
             {/* Progress Section */}
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-medium">
-                <span className="text-gray-500">Test Completion</span>
-                <span className="text-gray-900">{project.stats.passRate}%</span>
+                <span className="text-gray-500">Pass rate</span>
+                <span className="data text-gray-900">{project.stats.passRate}%</span>
               </div>
               <Progress
                 value={project.stats.passRate}
@@ -131,24 +131,24 @@ export default function ProjectCard({ project }: ProjectCardProps) {
 
             {/* Stats Grid */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-gray-50 border border-gray-100">
-                <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+              <div className="flex items-center gap-2 rounded-md bg-gray-50 px-3 py-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-pass" />
                 <div className="flex flex-col">
                   <span className="text-xs text-gray-500 leading-none">
                     Passed
                   </span>
-                  <span className="text-sm font-bold">
+                  <span className="data text-sm font-medium">
                     {project.stats.passed}
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-gray-50 border border-gray-100">
-                <AlertCircle className="h-3.5 w-3.5 text-red-500" />
+              <div className="flex items-center gap-2 rounded-md bg-gray-50 px-3 py-2">
+                <AlertCircle className="h-3.5 w-3.5 text-fail" />
                 <div className="flex flex-col">
                   <span className="text-xs text-gray-500 leading-none">
                     Failed
                   </span>
-                  <span className="text-sm font-bold">
+                  <span className="data text-sm font-medium">
                     {project.stats.failed}
                   </span>
                 </div>
@@ -173,17 +173,16 @@ export default function ProjectCard({ project }: ProjectCardProps) {
               )}
             </div>
           </CardContent>
-          <CardFooter className="pb-4 flex flex-col gap-2 border-t border-gray-50 mt-auto pt-4">
-            <div className="flex justify-between items-center w-full text-xs text-gray-400">
+          <CardFooter className="mt-auto flex flex-col gap-2 border-t border-gray-100 pb-4 pt-4">
+            <div className="flex w-full items-center justify-between text-xs text-gray-500">
               <div className="flex items-center gap-1">
                 <Clock size={12} />
                 <span>Phase: {phaseLabels[project.phase]}</span>
               </div>
-              <span className="font-mono">{project.shortCode}</span>
+              <span className="data">{project.shortCode}</span>
             </div>
-            <div className="text-[10px] text-gray-300 flex items-center gap-1 px-1">
-              <div className="w-1 h-1 rounded-full bg-gray-300" />
-              Last mutated: {new Date(
+            <div className="data w-full text-[10px] text-gray-400">
+              Updated {new Date(
                 project.updatedAt,
               ).toLocaleDateString()} at{" "}
               {new Date(project.updatedAt).toLocaleTimeString([], {
@@ -197,10 +196,10 @@ export default function ProjectCard({ project }: ProjectCardProps) {
                 e.stopPropagation();
                 setShareOpen(true);
               }}
-              className="mt-2 w-full flex items-center justify-center gap-2 py-2 px-3 bg-gray-900 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors cursor-pointer"
+              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:border-gray-400 hover:text-gray-900"
             >
               <ArrowRight size={12} className="-rotate-45" />
-              Share Private Link
+              Share private link
             </button>
           </CardFooter>
         </Card>

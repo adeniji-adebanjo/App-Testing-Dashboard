@@ -128,3 +128,17 @@ export async function writeProjectData<T>(
   const { error } = await sb.from("test_data").insert([payload]);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+// Delete a project's blob for a data type (e.g. a finished run's live progress).
+export async function deleteProjectData(
+  projectId: string,
+  storageKey: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const sb = getServerSupabase();
+  if (!sb) return { ok: false, error: "Server store not configured" };
+  const { error } = await sb
+    .from("test_data")
+    .delete()
+    .eq("data_type", dataType(projectId, storageKey));
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
