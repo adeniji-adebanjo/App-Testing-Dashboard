@@ -53,7 +53,7 @@ export default function ProjectSwitcher({ className }: { className?: string }) {
           >
             <div className="flex items-center gap-2 cursor-pointer">
               <LayoutGrid size={16} className="text-primary" />
-              <span>Project Hub</span>
+              <span>All projects</span>
             </div>
           </SelectItem>
 

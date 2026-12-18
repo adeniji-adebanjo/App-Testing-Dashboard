@@ -5,8 +5,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -45,39 +45,70 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
+/* QA Hub palette.
+   Bench   #F3F5F4  workspace background
+   Ink     #131A26  text, sidebar
+   Cobalt  #2F49D1  actions, focus, selection
+   Pass    #12805C · Fail #D2452F · Pending #B7790A  results only, never actions
+   Rule    #DDE2E0  borders
+   The grey and blue scales are re-tuned so the hard-coded gray-* and blue-* classes
+   across the app follow the palette. */
+@theme {
+  --color-gray-50: #f3f5f4;
+  --color-gray-100: #e9edeb;
+  --color-gray-200: #dde2e0;
+  --color-gray-300: #c3cac8;
+  --color-gray-400: #8d9896;
+  --color-gray-500: #64706f;
+  --color-gray-600: #4a5456;
+  --color-gray-700: #353e44;
+  --color-gray-800: #1f2733;
+  --color-gray-900: #131a26;
+  --color-gray-950: #0b1018;
+  --color-blue-50: #eef1fd;
+  --color-blue-100: #dde3fb;
+  --color-blue-200: #bcc8f6;
+  --color-blue-500: #4a62dc;
+  --color-blue-600: #2f49d1;
+  --color-blue-700: #2639a8;
+  --color-pass: #12805c;
+  --color-fail: #d2452f;
+  --color-pending: #b7790a;
+}
+
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.585 0.233 277.117); /* Indigo 500-ish */
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.5rem;
+  --background: #f3f5f4;
+  --foreground: #131a26;
+  --card: #ffffff;
+  --card-foreground: #131a26;
+  --popover: #ffffff;
+  --popover-foreground: #131a26;
+  --primary: #2f49d1;
+  --primary-foreground: #ffffff;
+  --secondary: #e9edeb;
+  --secondary-foreground: #131a26;
+  --muted: #e9edeb;
+  --muted-foreground: #64706f;
+  --accent: #e9edeb;
+  --accent-foreground: #131a26;
+  --destructive: #d2452f;
+  --border: #dde2e0;
+  --input: #c3cac8;
+  --ring: #2f49d1;
+  --chart-1: #2f49d1;
+  --chart-2: #12805c;
+  --chart-3: #b7790a;
+  --chart-4: #d2452f;
+  --chart-5: #64706f;
+  --sidebar: #131a26;
+  --sidebar-foreground: #e9edeb;
+  --sidebar-primary: #2f49d1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1f2733;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1f2733;
+  --sidebar-ring: #4a62dc;
 }
 
 .dark {
@@ -121,9 +152,41 @@
   body {
     @apply bg-background text-foreground;
   }
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+  /* A visible focus ring everywhere, for keyboard users. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer utilities {
+  /* Machine identifiers: test IDs, environments, counts, timestamps. */
+  .data {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  /* Small uppercase label above a heading: says where you are. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }

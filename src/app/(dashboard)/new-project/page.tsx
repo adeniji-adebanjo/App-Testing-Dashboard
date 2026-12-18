@@ -664,7 +664,7 @@ export default function NewProjectPage() {
             onClick={() => router.push("/")}
             className="text-gray-500 hover:text-gray-700"
           >
-            ← Back to Project Hub
+            ← Back to all projects
           </Button>
         </div>
       </div>

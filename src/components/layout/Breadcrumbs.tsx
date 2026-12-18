@@ -14,7 +14,7 @@ export default function Breadcrumbs() {
 
   // Custom mapping for IDs to Names
   const getSegmentName = (segment: string, index: number) => {
-    if (segment === "dashboard") return "Project Hub";
+    if (segment === "dashboard") return "All projects";
     if (index === 1 && currentProject && segment === currentProject.id) {
       return currentProject.shortCode;
     }

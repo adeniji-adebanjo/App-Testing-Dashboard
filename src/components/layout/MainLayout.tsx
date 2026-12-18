@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Sidebar from "./Sidebar";
 // import Header from "./Header";
-import { Menu, X } from "lucide-react";
+import { Menu } from "lucide-react";
 
 export default function MainLayout({
   children,
@@ -17,7 +17,7 @@ export default function MainLayout({
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-gray-900/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-gray-950/60 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -34,19 +34,22 @@ export default function MainLayout({
       {/* Main content */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Mobile menu button */}
-        <div className="flex items-center gap-4 border-b bg-white px-4 py-3 lg:hidden">
+        <div className="flex items-center gap-3 border-b bg-card px-4 py-2.5 lg:hidden">
           <button
             onClick={() => setSidebarOpen(true)}
+            aria-label="Open menu"
             className="rounded-md p-2 hover:bg-gray-100"
           >
-            <Menu className="h-6 w-6" />
+            <Menu className="h-5 w-5" />
           </button>
-          <h2 className="text-lg font-bold text-gray-900">Testing Dashboard</h2>
+          <span className="text-base font-bold tracking-tight text-gray-900">QA Hub</span>
         </div>
 
         {/* <Header /> */}
-        <main className="flex-1 overflow-y-auto bg-gray-50 p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto bg-background px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto w-full max-w-7xl">
           {children}
+          </div>
         </main>
       </div>
     </div>

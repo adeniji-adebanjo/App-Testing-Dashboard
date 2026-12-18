@@ -4,11 +4,10 @@ import { useProject } from "@/context/ProjectContext";
 import ProjectCard from "@/components/project/ProjectCard";
 import ProjectListItem from "@/components/project/ProjectListItem";
 import { Button } from "@/components/ui/button";
-import { Plus, Search, Filter, LayoutGrid, List } from "lucide-react";
+import { Plus, Search, LayoutGrid, List } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
 import { ProjectWithStats } from "@/types/project";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -55,59 +54,51 @@ export default function ProjectHubPage() {
   );
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl">
-            Project Hub
+          <p className="eyebrow">QA Hub</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+            All projects
           </h1>
-          <p className="mt-3 text-lg text-gray-600 max-w-2xl">
-            Central management for all testing dashboards. Monitor progress,
-            manage test cases, and track defects across your portfolio.
+          <p className="mt-2 max-w-2xl text-gray-500">
+            Test progress, open defects and automated runs for every project.
+            Open one to see its environments and start a run.
           </p>
         </div>
-        <Button
-          asChild
-          className="w-full md:w-auto shadow-lg shadow-primary/20 hover:shadow-xl transition-all gap-2 py-6 cursor-pointer"
-        >
+        <Button asChild className="w-full gap-2 md:w-auto">
           <Link href="/new-project">
-            <Plus size={18} />
-            Create New Project
+            <Plus size={16} />
+            New project
           </Link>
         </Button>
       </div>
 
       {/* Filters & Actions */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+      <div className="flex flex-col items-center gap-3 sm:flex-row">
         <div className="relative flex-1 w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-4 w-4" />
           <Input
-            placeholder="Search projects..."
-            className="pl-10 bg-gray-50/50 border-none focus-visible:ring-1 focus-visible:ring-primary/20"
+            placeholder="Search by name, code or description"
+            aria-label="Search projects"
+            className="bg-card pl-10"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2 text-gray-600 bg-white"
-          >
-            <Filter size={14} />
-            Filter
-          </Button>
-          <div className="h-8 w-px bg-gray-100 mx-2 hidden sm:block" />
-          <div className="flex bg-gray-100 p-1 rounded-lg">
+          <div className="flex rounded-md border bg-card p-0.5" role="group" aria-label="Layout">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setViewMode("grid")}
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
               className={cn(
                 "h-7 w-7 p-0 transition-all",
                 viewMode === "grid"
-                  ? "bg-white shadow-sm text-primary"
+                  ? "bg-gray-100 text-gray-900"
                   : "text-gray-400 hover:text-gray-600",
               )}
             >
@@ -117,10 +108,12 @@ export default function ProjectHubPage() {
               variant="ghost"
               size="sm"
               onClick={() => setViewMode("list")}
+              aria-label="List view"
+              aria-pressed={viewMode === "list"}
               className={cn(
                 "h-7 w-7 p-0 transition-all",
                 viewMode === "list"
-                  ? "bg-white shadow-sm text-primary"
+                  ? "bg-gray-100 text-gray-900"
                   : "text-gray-400 hover:text-gray-600",
               )}
             >
@@ -179,50 +172,42 @@ export default function ProjectHubPage() {
             ),
           )
         ) : (
-          <div className="col-span-full py-20 text-center bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-            <div className="inline-flex items-center justify-center p-4 bg-white rounded-full shadow-sm mb-4">
-              <Search className="h-8 w-8 text-gray-300" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900">
-              No projects found
-            </h3>
-            <p className="text-gray-500 mt-1 max-w-xs mx-auto">
-              We couldn&apos;t find any projects matching your search criteria.
-              Try a different keyword.
-            </p>
-            <Button
-              variant="outline"
-              className="mt-6"
-              onClick={() => setSearchQuery("")}
-            >
-              Clear Search
-            </Button>
+          <div className="col-span-full rounded-lg border border-dashed border-gray-300 py-16 text-center">
+            {searchQuery ? (
+              <>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  No project matches “{searchQuery}”
+                </h3>
+                <p className="mx-auto mt-1 max-w-xs text-gray-500">
+                  Search looks at project names, codes and descriptions.
+                </p>
+                <Button
+                  variant="outline"
+                  className="mt-6"
+                  onClick={() => setSearchQuery("")}
+                >
+                  Clear search
+                </Button>
+              </>
+            ) : (
+              <>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  No projects yet
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-gray-500">
+                  Create a project for each product you test, then link its
+                  automation to run tests from here.
+                </p>
+                <Button asChild className="mt-6 gap-2">
+                  <Link href="/new-project">
+                    <Plus size={16} />
+                    New project
+                  </Link>
+                </Button>
+              </>
+            )}
           </div>
         )}
-      </div>
-
-      {/* Newsletter or Info Section */}
-      <div className="mt-12 bg-linear-to-br from-primary/5 to-primary/10 rounded-3xl p-8 md:p-12 relative overflow-hidden">
-        <div className="relative z-10 max-w-2xl">
-          <Badge className="mb-4 bg-primary/20 text-primary border-none text-[10px] font-bold uppercase tracking-wider">
-            Coming Soon: PRD Auto-Checklist
-          </Badge>
-          <h2 className="text-3xl font-bold text-gray-900 mb-4">
-            Accelerate your testing setup with AI
-          </h2>
-          <p className="text-gray-600 mb-8 max-w-lg leading-relaxed">
-            Upload your Product Requirement Documents (PRD) and let our
-            intelligent engine generate comprehensive test cases and checklists
-            automatically.
-          </p>
-          <Button variant="default" className="shadow-lg shadow-primary/30">
-            Join the Waitlist
-          </Button>
-        </div>
-
-        {/* Decorative elements */}
-        <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-64 h-64 bg-primary/20 rounded-full blur-3xl opacity-50" />
-        <div className="absolute bottom-0 right-0 translate-y-1/2 -translate-x-1/2 w-96 h-96 bg-blue-400/20 rounded-full blur-3xl opacity-30" />
       </div>
     </div>
   );
