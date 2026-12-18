@@ -12,6 +12,7 @@ import {
   LiveResult,
   RunRequest,
 } from "@/lib/automation";
+import { broadcastRun, broadcastProgress } from "@/lib/realtime";
 
 export const runtime = "nodejs";
 
@@ -69,19 +70,23 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   const key = automationProgressKey(requestId);
   const existing = await readProjectData<LiveResult[]>(projectId, key, []);
   const byId = new Map(existing.map((r) => [r.testCaseId, r]));
+  const added = new Map<string, LiveResult>(); // this batch, pushed to browsers
   for (const item of raw) {
     const r = item as Record<string, unknown>;
     const id = text(r.testCaseId, 200).trim();
     if (!id || typeof r.status !== "string") continue;
-    byId.delete(id); // re-insert so the latest result sorts last
-    byId.set(id, {
+    const result: LiveResult = {
       testCaseId: id,
       status: normalizeStatus(r.status),
       module: text(r.module, 200),
       scenario: text(r.scenario, 500),
       notes: text(r.notes, 300) || undefined,
       at: now,
-    });
+    };
+    byId.delete(id); // re-insert so the latest result sorts last
+    byId.set(id, result);
+    added.delete(id);
+    added.set(id, result);
   }
   const results = [...byId.values()].slice(-MAX_RESULTS);
 
@@ -97,15 +102,20 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   };
   // Re-read just before writing: a status update may have landed meanwhile.
   const latest = await readProjectData<RunRequest[]>(projectId, AUTOMATION_REQUESTS_KEY, []);
+  let updated: RunRequest | undefined;
   await writeProjectData(
     projectId,
     AUTOMATION_REQUESTS_KEY,
-    latest.map((r) =>
-      r.id === requestId && (r.status === "queued" || r.status === "running")
-        ? { ...r, status: "running" as const, startedAt: r.startedAt ?? now, progress }
-        : r,
-    ),
+    latest.map((r) => {
+      if (r.id !== requestId || (r.status !== "queued" && r.status !== "running")) return r;
+      updated = { ...r, status: "running", startedAt: r.startedAt ?? now, progress };
+      return updated;
+    }),
   );
+  await Promise.all([
+    broadcastProgress(projectId, requestId, [...added.values()]),
+    updated ? broadcastRun(updated) : Promise.resolve(),
+  ]);
   return NextResponse.json({ progress });
 }
 

@@ -19,6 +19,7 @@ import {
   isActive,
   expireStale,
 } from "@/lib/automation";
+import { broadcastRun } from "@/lib/realtime";
 
 export const runtime = "nodejs";
 
@@ -133,18 +134,23 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     return NextResponse.json({ error: "Could not save the run." }, { status: 502 });
   }
 
+  await broadcastRun(request);
+
   const dispatched = await dispatchWorkflow(target, request);
   if (!dispatched.ok) {
+    const failed: RunRequest = {
+      ...request,
+      status: "failed",
+      finishedAt: new Date().toISOString(),
+      error: dispatched.error,
+    };
     const latest = await readProjectData<RunRequest[]>(projectId, AUTOMATION_REQUESTS_KEY, []);
     await writeProjectData(
       projectId,
       AUTOMATION_REQUESTS_KEY,
-      latest.map((r) =>
-        r.id === request.id
-          ? { ...r, status: "failed", finishedAt: new Date().toISOString(), error: dispatched.error }
-          : r,
-      ),
+      latest.map((r) => (r.id === request.id ? failed : r)),
     );
+    await broadcastRun(failed);
     return NextResponse.json({ error: dispatched.error }, { status: 502 });
   }
 

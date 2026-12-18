@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthHeaders } from "@/lib/auth";
+import { useAutomationRealtime } from "@/hooks/useAutomationRealtime";
 import type {
   RunRequest,
   LayerDef,
@@ -156,10 +157,12 @@ function LiveResults({
   projectId,
   requestId,
   live,
+  pushed,
 }: {
   projectId: string;
   requestId: string;
   live: boolean;
+  pushed: boolean;
 }) {
   const [onlyFailed, setOnlyFailed] = useState(false);
   const { data, isLoading } = useQuery({
@@ -172,7 +175,8 @@ function LiveResults({
       if (!res.ok) throw new Error(`Failed to load progress (${res.status})`);
       return res.json();
     },
-    refetchInterval: live ? 5_000 : false,
+    // Pushed results arrive by themselves; polling is only the fallback.
+    refetchInterval: live ? (pushed ? 30_000 : 5_000) : false,
   });
   const results = (data?.results ?? []).filter(
     (r) => !onlyFailed || r.status === "fail",
@@ -241,17 +245,25 @@ export default function AutomationRunPanel({
   const { isExecutive } = useAuth();
   const queryClient = useQueryClient();
 
+  // Whether Realtime pushes are arriving; read by the polling interval below.
+  const pushedRef = useRef(false);
   const { data, isLoading } = useQuery({
     queryKey: ["automationRuns", projectId],
     queryFn: () => fetchRuns(projectId),
-    // Poll quickly only while something is queued or running (the runner sends progress every 5 s).
-    refetchInterval: (q) =>
-      q.state.data?.requests.some(
+    // With Realtime connected, updates are pushed and polling is a slow safety net.
+    // Without it, poll quickly while something is queued or running (the runner reports every 5 s).
+    refetchInterval: (q) => {
+      const active = q.state.data?.requests.some(
         (r) => r.status === "queued" || r.status === "running",
-      )
-        ? 5_000
-        : 60_000,
+      );
+      if (pushedRef.current) return active ? 30_000 : 300_000;
+      return active ? 5_000 : 60_000;
+    },
   });
+  const pushed = useAutomationRealtime(projectId, !!data?.configured);
+  useEffect(() => {
+    pushedRef.current = pushed;
+  }, [pushed]);
 
   const layers = useMemo(() => data?.suite?.layers ?? [], [data]);
   const [layerId, setLayerId] = useState("");
@@ -362,6 +374,12 @@ export default function AutomationRunPanel({
         <p className="eyebrow flex items-center gap-1.5">
           <Server className="h-3 w-3" />
           {data.suite?.label}
+          {pushed && (
+            <span className="ml-auto flex items-center gap-1 normal-case tracking-normal text-pass">
+              <span className="h-1.5 w-1.5 rounded-full bg-pass" aria-hidden />
+              Live
+            </span>
+          )}
         </p>
         <CardTitle className="text-lg font-bold">Run automated tests</CardTitle>
       </CardHeader>
@@ -634,6 +652,7 @@ export default function AutomationRunPanel({
                       projectId={projectId}
                       requestId={r.id}
                       live={r.status === "running"}
+                      pushed={pushed}
                     />
                   )}
                 </li>

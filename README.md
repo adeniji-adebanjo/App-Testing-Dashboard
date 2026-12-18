@@ -100,6 +100,8 @@ appear in the Test runs list with the run's ID.
 
 For mobile runs, **Check for builds** asks the runner to list the APKs in its `apps\` folder (with the version inside each), and **App build** picks which one to install. Runs and results are labelled with that version.
 
+Updates are pushed to open pages over Supabase Realtime (private channel `automation:<projectId>`, marked **Live** in the panel); run `src/supabase/migrations/20261218_automation_realtime.sql` once in the Supabase SQL editor to allow signed-in users to receive them. Without it, the page falls back to checking every 5 seconds.
+
 While a run goes, the runner sends each finished test every 5 seconds: the run shows a live progress bar, and **Show tests** lists the tests finished so far (stored per run, removed once the run completes and its results are in the Test runs list).
 
 | Server variable | What it's for |

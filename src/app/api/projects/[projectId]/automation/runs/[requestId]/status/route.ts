@@ -13,6 +13,7 @@ import {
   RunRequest,
   SAFE_APK,
 } from "@/lib/automation";
+import { broadcastRun } from "@/lib/realtime";
 
 export const runtime = "nodejs";
 
@@ -112,5 +113,6 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   if (status === "completed") {
     await deleteProjectData(projectId, automationProgressKey(requestId));
   }
+  await broadcastRun(updated);
   return NextResponse.json({ request: updated });
 }
